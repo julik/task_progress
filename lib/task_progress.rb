@@ -46,6 +46,7 @@ class TaskProgress
   autoload :PublishingOutput, "#{PARTS}/publishing_output"
   autoload :BufferedOutput, "#{PARTS}/buffered_output"
   autoload :RactorOutput, "#{PARTS}/ractor_output"
+  autoload :RactorLine, "#{PARTS}/ractor_line"
   autoload :TerminalOutput, "#{PARTS}/terminal_output"
   autoload :ExecutionLogOutput, "#{PARTS}/execution_log_output"
   autoload :SSE, "#{PARTS}/sse"
@@ -73,6 +74,12 @@ class TaskProgress
   # constructor (Data#initialize, say) while Ractors run brings the process down, sometimes
   # minutes later and in unrelated code. Ruby 4.0 has it fixed, and the Ractor::Port API with it
   RACTORS = RUBY_VERSION.split(".").first.to_i >= 4 #: bool
+
+  # Refuses to go on where Ractors are not safe to use
+  #: () -> void
+  def self.needs_ractors! # :nodoc:
+    raise NotImplementedError, "TaskProgress supports Ractors from Ruby 4.0 - on #{RUBY_VERSION} they crash the VM" unless RACTORS
+  end
 
   # Loads every part now rather than on first use - before forking workers, say, so they share
   # the loaded code. TrackedIO is left out when the progressive_io gem is not there, and
@@ -131,6 +138,60 @@ class TaskProgress
     ensure
       close(output)
     end
+  end
+
+  # Runs the block as a job whose progress is shown elsewhere: inside a Ractor, with the port of
+  # the RactorLine that came with the job. Returns the block's value, or nil if it was canceled.
+  #
+  #     loop do
+  #       job, port = Ractor.receive
+  #       TaskProgress.report_to(port, job.name, total: job.size) { |root| job.work(root) }
+  #     rescue => e
+  #       # the tree has the error - on to the next job
+  #     end
+  #
+  # An error fails the root, goes out to whoever follows, and is raised on. Batches go out squashed,
+  # every `interval` seconds at most. Cancel requests are taken on a thread, which is gone when this
+  # returns - as is everything else it started, so one Ractor can do many jobs.
+  #
+  # Enter it right after taking the job, since whoever follows only hears of what happens in here.
+  # When nobody follows any more the block does not run at all. Ruby 4.0 and up only
+  #: [T] (RactorOutput::_Port, ?String, ?interval: Integer | Float, **untyped) { (TaskProgress) -> T } -> T?
+  def self.report_to(port, name = "worker", interval: 0.1, **attributes)
+    sink = RactorOutput.new(port)
+    control = ::Ractor::Port.new
+    begin
+      port << control
+    rescue ::Ractor::ClosedError
+      return nil
+    end
+    log = Log.new
+    deliver = _ = lambda do |batch, _|
+      sink.call(batch, log)
+    rescue ::Ractor::ClosedError
+      handle(log, ROOT).cancel!("Nobody follows it any more")
+    end
+    # An interrupt waits while we hang up, or whoever follows would be left waiting for good
+    Thread.handle_interrupt(Exception => :never) do
+      output = BufferedOutput.new(deliver, interval:)
+      root = new(name, outputs: [output], log:, **attributes)
+      requests = root.accept_cancel_requests_from(control)
+      Thread.handle_interrupt(Exception => :immediate) { root.run { yield root } }
+    ensure
+      close(output)
+      # Closing the port does not wake up who receives from it on 4.0, so we send a nil first
+      control << nil
+      requests&.join
+      control.close
+      begin
+        port << RactorLine::FINISHED
+      rescue ::Ractor::ClosedError
+        nil
+      end
+    end
+  rescue Canceled => e
+    # Raised into this thread by an on_cancel when the work was already on its way out
+    raise unless log && e.task == handle(log, ROOT)
   end
 
   # The output `cli` and `bar` pick for where the program runs, or nil when `quiet`
@@ -885,6 +946,19 @@ class TaskProgress
     Thread.new do
       Thread.current.report_on_exception = false
       io.each_line("\n", Wire::TEXT_LIMIT) { take_cancel_request(it) }
+    end
+  end
+
+  # The same off a Ractor::Port, until a nil comes
+  #: (::Ractor::Port[untyped]) -> Thread
+  def accept_cancel_requests_from(port) # :nodoc:
+    Thread.new do
+      # A new thread inherits how the one that starts it treats interrupts, and an on_cancel may need its Timeout
+      Thread.handle_interrupt(Exception => :immediate) do
+        while (line = port.receive)
+          take_cancel_request(line)
+        end
+      end
     end
   end
 

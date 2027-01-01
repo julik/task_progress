@@ -27,6 +27,10 @@ class TaskProgress
   # minutes later and in unrelated code. Ruby 4.0 has it fixed, and the Ractor::Port API with it
   RACTORS: bool
 
+  # Refuses to go on where Ractors are not safe to use
+  # : () -> void
+  def self.needs_ractors!: () -> void
+
   # Loads every part now rather than on first use - before forking workers, say, so they share
   # the loaded code. TrackedIO is left out when the progressive_io gem is not there, and
   # JobSerializer when ActiveJob is not
@@ -62,6 +66,25 @@ class TaskProgress
   # : [T] (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) { (TaskProgress) -> T } -> T?
   def self.cli: (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) -> TaskProgress
               | [T] (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) { (TaskProgress) -> T } -> T?
+
+  # Runs the block as a job whose progress is shown elsewhere: inside a Ractor, with the port of
+  # the RactorLine that came with the job. Returns the block's value, or nil if it was canceled.
+  #
+  #     loop do
+  #       job, port = Ractor.receive
+  #       TaskProgress.report_to(port, job.name, total: job.size) { |root| job.work(root) }
+  #     rescue => e
+  #       # the tree has the error - on to the next job
+  #     end
+  #
+  # An error fails the root, goes out to whoever follows, and is raised on. Batches go out squashed,
+  # every `interval` seconds at most. Cancel requests are taken on a thread, which is gone when this
+  # returns - as is everything else it started, so one Ractor can do many jobs.
+  #
+  # Enter it right after taking the job, since whoever follows only hears of what happens in here.
+  # When nobody follows any more the block does not run at all. Ruby 4.0 and up only
+  # : [T] (RactorOutput::_Port, ?String, ?interval: Integer | Float, **untyped) { (TaskProgress) -> T } -> T?
+  def self.report_to: [T] (RactorOutput::_Port, ?String, ?interval: Integer | Float, **untyped) { (TaskProgress) -> T } -> T?
 
   # The output `cli` and `bar` pick for where the program runs, or nil when `quiet`
   # : (io: IO | StringIO, quiet: bool) -> output?
@@ -473,6 +496,10 @@ class TaskProgress
   # mount was ended there, so the root is canceled whether it is cancelable or not
   # : (IO) -> Thread
   def accept_cancel_requests: (IO) -> Thread
+
+  # The same off a Ractor::Port, until a nil comes
+  # : (::Ractor::Port[untyped]) -> Thread
+  def accept_cancel_requests_from: (::Ractor::Port[untyped]) -> Thread
 
   # Takes one cancel request - a line as `accept_cancel_requests` reads them - and returns what
   # came of it, see `request_cancel`; nil for a line that is not a request

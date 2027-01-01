@@ -1,0 +1,61 @@
+# Generated from lib/task_progress/ractor_line.rb with RBS::Inline
+
+class TaskProgress
+  # A line between a Mount and the Ractor that works on it: batches come in on its port, cancel
+  # requests go out to the Ractor. What Pipes is to a child process. Starting the Ractor is yours,
+  # and so is handing it the port, along with the job:
+  #
+  #     line = mount.ractor_line
+  #     ractor << [job, line.port]
+  #     line.follow
+  #
+  # The Ractor wraps the job in TaskProgress.report_to, which does its end of the line. Make the
+  # line and follow it in the same Ractor, since only the one that made a port may receive from
+  # it. Ruby 4.0 and up only
+  class RactorLine
+    # Said by the Ractor once it is through with the job - always the last thing it sends
+    FINISHED: Symbol
+
+    # Where the Ractor reports to - hand it over with the job. It is for one job only
+    attr_reader port: ::Ractor::Port[untyped]
+
+    @mount: Mount
+
+    @lock: Thread::Mutex
+
+    @control: ::Ractor::Port[untyped]?
+
+    @waiting: Array[String]
+
+    # A line for the mount - see Mount#ractor_line, which makes them. Raises NotImplementedError
+    # before Ruby 4.0
+    # : (Mount) -> void
+    def initialize: (Mount) -> void
+
+    # Mounts what the Ractor sends until it is through with the job, and returns the mount's task.
+    # It blocks, so following several lines takes a thread for each. A job that ended without
+    # finishing its root fails the mount.
+    #
+    # Give it the Ractor, if you know which one has the job, and the mount fails when that Ractor
+    # goes away halfway. Without it nobody notices, and this waits on.
+    #
+    # Interrupted, it cancels the mount and raises on; any other error fails it. Once this has
+    # returned or raised the port is closed: a job still running is called off as it next
+    # reports, and one nobody has taken yet will not begin
+    # : (?::Ractor?) -> TaskProgress
+    def follow: (?::Ractor?) -> TaskProgress
+
+    private
+
+    # Returns what to fail the mount with, should it still be open
+    # : (::Ractor?) -> String
+    def receive_all: (::Ractor?) -> String
+
+    # Cancels asked for while the job was still in the queue go out first
+    # : (::Ractor::Port[untyped]) -> void
+    def connect: (::Ractor::Port[untyped]) -> void
+
+    # : (String) -> (:forwarded | :moot)
+    def pass_on: (String) -> (:forwarded | :moot)
+  end
+end

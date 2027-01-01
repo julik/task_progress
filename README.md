@@ -142,7 +142,7 @@ pipes.follow                       # engine.rb uses TaskProgress.cli, and report
 Process.wait(pid)
 ```
 
-The child's tree lands under the mount, and a cancel goes down to it the same way. Starting the child and waiting for it stay yours. Ractors work too, on Ruby 4.0.
+The child's tree lands under the mount, and a cancel goes down to it the same way. Starting the child and waiting for it stay yours. Ractors work too, on Ruby 4.0, with `mount.ractor_line` instead of the pipes.
 
 ## Canceling
 
