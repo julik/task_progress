@@ -12,8 +12,9 @@ class TaskProgress
   class TerminalOutput
     SPINNER = %w[⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏].freeze #: Array[String]
     BAR = 20 #: Integer
+    SHORTEST_NAME = 10 #: Integer
     DEFAULT_SIZE = [24, 80].freeze #: [Integer, Integer]
-    private_constant :SPINNER, :BAR, :DEFAULT_SIZE
+    private_constant :SPINNER, :BAR, :SHORTEST_NAME, :DEFAULT_SIZE
 
     # @rbs @io: IO | StringIO
     # @rbs @interval: (Integer | Float)?
@@ -67,6 +68,19 @@ class TaskProgress
     def close
       @lock.synchronize { finish if @log && !@closed }
       @ticker&.join
+    end
+
+    # Prints the lines the block returns above the tree, where they stay. The block runs under the
+    # lock this draws with - see CapturedIO
+    #: () { () -> Array[String] } -> void
+    def print_lines # :nodoc:
+      @lock.synchronize do
+        said = yield
+        next if said.empty?
+        next @io.puts(said) if @closed
+        print_above(said)
+        draw
+      end
     end
 
     # The lines for a snapshot, without the terminal control around them
@@ -150,15 +164,25 @@ class TaskProgress
     def line(snapshot, path, node, width)
       return "  … #{node} more" if path.nil? || node.is_a?(Integer)
       indent = "  " * path.length
-      return "#{indent}#{(node.status == :done) ? "✓" : "·"} #{node.name}"[0, width - 1].to_s if node.is_a?(Fold)
-      parts = ["#{indent}#{icon(node)} #{node.name}"] #: Array[String?]
+      room = width - 1
+      return TextColumns.fit("#{indent}#{(node.status == :done) ? "✓" : "·"} #{node.name}", room) if node.is_a?(Fold)
+      parts = [] #: Array[String?]
       parts << measure(snapshot, path, node)
       parts << pace(node) if node.status == :active && node.children.empty?
       parts << elapsed(node)
       parts << "attempt #{node.attempt}" if node.attempt.to_i > 1
-      parts << ((node.status == :failed) ? node.error&.dig(:message) : node.message)
-      parts.compact.reject(&:empty?).join("  ")[0, width - 1].to_s
+      figures = parts.compact.map { "  #{it}" }.join
+      lead = "#{indent}#{icon(node)} "
+      # The figures are what one looks at, so a long name makes way for them
+      name = TextColumns.fit(one_line(node.name), [room - TextColumns.count(lead + figures), SHORTEST_NAME].max)
+      said = one_line((node.status == :failed) ? node.error&.dig(:message) : node.message)
+      said = "  #{said}" unless said.empty?
+      TextColumns.fit("#{lead}#{name}#{figures}#{said}", room).rstrip
     end
+
+    # A newline would make it two rows, and `up` counts on one
+    #: (String?) -> String
+    def one_line(text) = text.to_s.gsub(/[\t\n\v\f\r\u0085\u2028\u2029]+/, " ").strip
 
     #: (Node) -> String
     def icon(node)

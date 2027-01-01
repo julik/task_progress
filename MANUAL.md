@@ -134,7 +134,7 @@ bar = TaskProgress.bar("Importing", total: rows.size)  # one bar, no block; fini
 bar = TaskProgress.bar("Streaming")                    # no total: counts and spins
 ```
 
-`bar` takes `io:` (`$stderr` by default) and `quiet:`, and picks its output like `cli` does.
+`bar` takes `io:` (`$stderr` by default), `quiet:` and `capture_output:`, and picks its output like `cli` does.
 
 ### iterate
 
@@ -173,6 +173,22 @@ root = TaskProgress.cli("Import")          # or not: then finished at exit
 ### Terminal
 
 Redraws the tree in place from a ticker thread of its own, ten times a second, so spinners turn while nothing reports. A finished subtree folds into its one line; under a finished node only what failed shows, so a failure leaves the way down to it. When the tree is taller than the screen, finished lines are left out first, then the ones not started. Counted tasks show their rate and time left. When the root finishes the tree is drawn one last time and left on screen, or erased with `erase: true`. Lines a task `puts` go above the tree and stay.
+
+Every task keeps to one row. A name too long for it is shortened with an ellipsis, so the bar, the count and the time left stay in view; the latest note or the error gets what room is left. Chinese, Japanese and Korean characters and emoji count as the two columns they take up. Newlines in a name, a note or an error are drawn as spaces.
+
+#### Other output on the same terminal
+
+Redrawing goes back up over as many rows as were drawn, and clears them. A line that anything else writes in the meantime - a `warn` in a library, a `puts` of your own - makes that one row short: **the line gets erased**, and a row of an old frame stays behind. Use `puts` on a task for what you print yourself. For what you do not, there is `capture_output:`:
+
+```ruby
+TaskProgress.cli("Convert", capture_output: true) { |root| ... }
+```
+
+This replaces `$stderr` and `$stdout`, each only if it is a terminal, for as long as the tree is drawn, and prints every line written to them above the tree. It is off by default, as those two belong to the whole program. Where no tree is redrawn - piped, on CI, in a child of a Mount - it does nothing. Things to know:
+
+- Only whole lines are printed. A prompt with no newline at its end stays out of sight until the tree is done.
+- It catches what goes through `$stderr` and `$stdout`. A C extension, a child process, the `STDERR` and `STDOUT` constants, and a `Logger` that was given one of those or was made before the tree, write past it. Redirect a child's output, and give a logger a file.
+- It is for the main Ractor: the others have a `$stderr` and `$stdout` of their own.
 
 ### Execution log
 
@@ -879,4 +895,4 @@ The gem's own suite also drives the bench in a headless Chrome, through [Ferrum]
 
 Both renderers follow the same job side by side, over a stream of their own each, with a stream inspector counting frames, ops, resets, gaps, duplicates, reconnects, batches and renders a second. You can cancel a job or any cancelable task, cut the stream every N frames to watch it resume, have the Stimulus pane long-poll instead of streaming, or join a running job late. "Run work in this browser" grafts pretend file hashing under the job's root in both panes: the job stays below 100% until it is through, however soon the server finishes. The page and its scripts are served by Assiette, a development dependency only.
 
-The terminal demo is `ruby -Ilib examples/cli_demo.rb`, and the same piped: `ruby -Ilib examples/cli_demo.rb | cat`.
+The terminal demo is `ruby -Ilib examples/cli_demo.rb`, which has a library complaining on `$stderr` while the tree is drawn, and the same piped: `ruby -Ilib examples/cli_demo.rb | cat`.

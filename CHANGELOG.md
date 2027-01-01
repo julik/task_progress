@@ -9,6 +9,8 @@ is nothing before it to be compatible with.
 - Trees of tasks: counted, weighted, indeterminate, expected. A task finishes at its total, and a parent only once everything under it ends.
 - `run` starts a task's clock as its work begins, so a phase that says nothing until it ends is timed from its start, not its end.
 - Bars, `iterate`, `track_io` (with progressive_io), and a CLI that draws a tree on a terminal and an execution log on CI.
+- On a terminal every task keeps to one row: a long name is shortened before the bar, the count and the time left are, wide characters count as two columns, and newlines in notes and errors are drawn as spaces.
+- `TaskProgress.cli` and `bar` take `capture_output: true`, which prints what the program writes to `$stderr` and `$stdout` above the tree, rather than have it erased by the next redraw. Off by default.
 - Outputs: a terminal, an execution log, NDJSON, buffered and squashed, a Ractor port, Turbo Streams, any lambda.
 - Mounts: subtrees fed from subprocesses (over a pipe, with cancels going the other way), Ractors (Ruby 4.0) and streams. `mount.pipes` hands you the pipes and the environment a child finds them by; starting the child - spawned, forked, however - stays yours. `Mount#spawn` is gone.
 - A mount takes up to 32,768 tasks from its remote, or `max_tasks:` of them, or any number with nil; past that it fails with a `TaskProgress::TooManyTasks` and asks the remote to cancel.

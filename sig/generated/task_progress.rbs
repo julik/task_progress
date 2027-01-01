@@ -57,11 +57,16 @@ class TaskProgress
 
   # A root reporting wherever suits a command-line program: a parent process, when it handed
   # one down in TASK_PROGRESS_FD; a redrawn tree on a terminal; an ExecutionLog on CI or when
-  # piped. With a block, it runs the block as the root's work and returns its value
-  # : (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) -> TaskProgress
-  # : [T] (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) { (TaskProgress) -> T } -> T?
-  def self.cli: (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) -> TaskProgress
-              | [T] (?String, ?io: IO | StringIO, ?quiet: bool, **untyped) { (TaskProgress) -> T } -> T?
+  # piped. With a block, it runs the block as the root's work and returns its value.
+  #
+  # Whatever else writes to the terminal while the tree is redrawn there can get erased. With
+  # `capture_output: true`, `$stderr` and `$stdout` are replaced for as long as it draws, and
+  # what is written to them is printed above the tree - see CapturedIO. Off unless asked for, as
+  # these are the whole program's
+  # : (?String, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) -> TaskProgress
+  # : [T] (?String, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) { (TaskProgress) -> T } -> T?
+  def self.cli: (?String, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) -> TaskProgress
+              | [T] (?String, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) { (TaskProgress) -> T } -> T?
 
   # The output `cli` and `bar` pick for where the program runs, or nil when `quiet`
   # : (io: IO | StringIO, quiet: bool) -> output?
@@ -69,17 +74,17 @@ class TaskProgress
 
   # A single bar, the way progress bars always worked: no block, and it finishes by itself once
   # its count reaches `total`. Without a total it counts and spins. The last frame is drawn at
-  # exit, finished or not
+  # exit, finished or not. `capture_output` is as with `cli`, and lasts until then
   #
   #     bar = TaskProgress.bar("Importing", total: rows.size)
   #     rows.each { import(it) && bar.tick }
-  # : (?String, ?total: Integer?, ?io: IO | StringIO, ?quiet: bool, **untyped) -> TaskProgress
-  def self.bar: (?String, ?total: Integer?, ?io: IO | StringIO, ?quiet: bool, **untyped) -> TaskProgress
+  # : (?String, ?total: Integer?, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) -> TaskProgress
+  def self.bar: (?String, ?total: Integer?, ?io: IO | StringIO, ?quiet: bool, ?capture_output: bool, **untyped) -> TaskProgress
 
   # A root nobody runs a block for is finished when the program ends: done if it ends well,
   # failed with the error if it is going down with one
-  # : (TaskProgress, output?) -> TaskProgress
-  def self.finish_at_exit: (TaskProgress, output?) -> TaskProgress
+  # : (TaskProgress, output?, ?(^() -> void)?) -> TaskProgress
+  def self.finish_at_exit: (TaskProgress, output?, ?(^() -> void)?) -> TaskProgress
 
   # Outputs that hold a thread or a screen - TerminalOutput, ExecutionLogOutput, BufferedOutput -
   # can be closed, to draw their last and stop
