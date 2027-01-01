@@ -47,7 +47,7 @@ class TaskProgress
 
     @following: bool
 
-    @forward: (^(String) -> void)?
+    @forward: (^(String) -> (:forwarded | :moot))?
 
     @reader: StreamReader?
 
@@ -94,6 +94,16 @@ class TaskProgress
     # : [T] () { (Pipes) -> T } -> T
     def pipes: () -> Pipes
              | [T] () { (Pipes) -> T } -> T
+
+    # A line to the Ractor that works on this, for it to report on and take cancel requests from -
+    # see RactorLine. Ruby 4.0 and up only
+    # : () -> RactorLine
+    def ractor_line: () -> RactorLine
+
+    # Cancel requests go to the block from now on, each a line of JSON - see RactorLine. It returns
+    # what became of the request, as #request_cancel does
+    # : () { (String) -> (:forwarded | :moot) } -> void
+    def forward_cancels: () { (String) -> (:forwarded | :moot) } -> void
 
     # Cancel requests go down `io` from now on - see Pipes
     # : (IO) -> void

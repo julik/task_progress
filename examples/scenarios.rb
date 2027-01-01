@@ -207,29 +207,33 @@ module Scenarios
   end
 
   if TaskProgress::RACTORS
-    define "ractors", "Ractors", "Four Ractors each build a tree of their own and send their batches out through a Ractor::Port as frozen copies; each is mounted here. Ruby 4.0 and up." do |speed:|
+    define "ractors", "Ractors", "Four Ractors share eight jobs: whichever is free takes the next one, and each job is mounted here over a line of its own. Cancel a job, or its Crunch, and the Ractor hears of it and moves on. Ruby 4.0 and up." do |speed:|
       Warning[:experimental] = false
-      served = TaskProgress.new("Ractor pool")
-      mounts = 4.times.map { served.mount("ractor #{it + 1}") }
+      served = TaskProgress.new("Ractor pool", cancelable: true)
+      mounts = 8.times.map { served.mount("job #{it + 1}", cancelable: true) }
       background(served) do
-        port = Ractor::Port.new
-        ractors = mounts.each_index.map do |n|
-          Ractor.new(port, n, speed) do |port, n, speed|
-            root = TaskProgress.new("worker #{n}", outputs: [TaskProgress::RactorOutput.new(port)])
-            root.run do
-              root.subtask("Crunch", total: 40) { |t| 40.times { t.tick && sleep(rand(0.01..0.06) / speed) } }
+        idle = Ractor::Port.new
+        ractors = 4.times.map do
+          Ractor.new(idle, speed) do |idle, speed|
+            loop do
+              idle << Ractor.current
+              port = Ractor.receive or break
+              TaskProgress.report_to(port) do |root|
+                root.subtask("Crunch", total: 40, cancelable: true) { |t| 40.times { t.tick && sleep(rand(0.01..0.06) / speed) } }
+                root.subtask("Tidy up", total: 10) { |t| 10.times { t.tick && sleep(0.02 / speed) } }
+              end
             end
-            port.send(:finished)
           end
         end
-        by_log = {}
-        finished = 0
-        while finished < ractors.length
-          message = port.receive
-          next finished += 1 if message == :finished
-          (by_log[message.log] ||= mounts[by_log.size]) << message
+        followers = mounts.map do |mount|
+          line = mount.ractor_line
+          ractor = idle.receive
+          ractor << line.port
+          Thread.new { line.follow(ractor) }
         end
-        ractors.each(&:join)
+        followers.each(&:join)
+      ensure
+        ractors&.each { it << nil }
       end
     end
   end

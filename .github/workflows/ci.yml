@@ -20,8 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 4.0 runs the Ractor tests, which 3.4 skips - Ractors crash its VM
-        ruby: ["3.4", "4.0"]
+        # 4.0 and up run the Ractor tests, which 3.4 skips - Ractors crash its VM. How a Ractor is
+        # said to have gone away differs between 4.0 and 4.1
+        ruby: ["3.4", "4.0", "4.1"]
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1

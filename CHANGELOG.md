@@ -11,6 +11,8 @@ is nothing before it to be compatible with.
 - Bars, `iterate`, `track_io` (with progressive_io), and a CLI that draws a tree on a terminal and an execution log on CI.
 - Outputs: a terminal, an execution log, NDJSON, buffered and squashed, a Ractor port, Turbo Streams, any lambda.
 - Mounts: subtrees fed from subprocesses (over a pipe, with cancels going the other way), Ractors (Ruby 4.0) and streams. `mount.pipes` hands you the pipes and the environment a child finds them by; starting the child - spawned, forked, however - stays yours. `Mount#spawn` is gone.
+- Ractors get what child processes have: `mount.ractor_line` mounts what a Ractor reports, passes cancels on to it and fails the mount when it goes away, and `TaskProgress.report_to(port)` wraps a job inside the Ractor. One Ractor can do many jobs, off a shared queue too.
+- `RactorOutput` takes anything with a `<<`, not just a `Ractor::Port`.
 - A mount takes up to 32,768 tasks from its remote, or `max_tasks:` of them, or any number with nil; past that it fails with a `TaskProgress::TooManyTasks` and asks the remote to cancel.
 - `TaskProgress.utf8` and `TaskProgress.human_bytes` are public, for text on its way elsewhere and for notes that name a size.
 - Canceling, from any thread or from outside, with signed cancel tokens and a cancellations resource.
