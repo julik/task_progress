@@ -70,7 +70,7 @@ class AutoloadTest < Minitest::Test
     RUBY
     names = out.lines.grep(/ (ok|failed)$/).map { it.split.first.to_sym }
     expected = %i[VERSION Event OPS Batch State Node Journal Wire Log Transaction Branch Mount Squasher
-      SummaryOutput NDJSONOutput PublishingOutput BufferedOutput RactorOutput TerminalOutput CapturedIO TextColumns ExecutionLogOutput
+      SummaryOutput NDJSONOutput PublishingOutput BufferedOutput RactorOutput RactorLine TerminalOutput CapturedIO TextColumns ExecutionLogOutput
       SSE Token TrackedIO RACTORS Canceled]
     assert_empty expected - names, out
     refute_match(/failed/, out)

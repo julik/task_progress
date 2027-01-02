@@ -234,7 +234,7 @@ An output that raises does not stop the others; `log.on_error = ->(error, output
 | `StreamOutput.new(stream, key, heartbeat:)` | Each batch to a stream, with snapshots for late readers - what `handoff` and `adopt` write through, see [Handing work off](#handing-work-off). |
 | `RecordingOutput.new` | Keeps every batch, for a test - see [Testing](#testing). |
 | `BufferedOutput.new(output, interval: 0.25)` | A thread between the log and a slow output. What piles up while it works goes out squashed into one batch: the prunes, then a put for every node touched. |
-| `RactorOutput.new(port)` | Each batch as a deep frozen copy to a `Ractor::Port`. Ruby 4.0 only. |
+| `RactorOutput.new(port)` | Each batch as a deep frozen copy to a `Ractor::Port`, or anything with `<<`. `report_to` sets it up for you, see [Ractors](#ractors). Ruby 4.0 and up. |
 | `TaskProgress::SSE` | Not an output but a Rack body - see [Server-Sent Events](#server-sent-events). |
 
 `puts` lines travel as a `say` event, which changes nothing in the tree: a squash drops them, the way a terminal's scrollback is gone once a program exits. The terminal and the execution log print them; a mount and a buffer pass them on.
@@ -299,18 +299,64 @@ The child uses `TaskProgress.cli`, which finds both pipes and hands neither down
 
 ### Ractors
 
+`mount.ractor_line` is to a Ractor what `mount.pipes` is to a child process: batches come in over it, cancel requests go out. Starting the Ractors and handing out the jobs is yours. A pool, where whichever Ractor is free takes the next job:
+
 ```ruby
-port = Ractor::Port.new
+idle = Ractor::Port.new
+ractors = 4.times.map do
+  Ractor.new(idle) do |idle|
+    loop do
+      idle << Ractor.current
+      job, port = Ractor.receive
+      TaskProgress.report_to(port, job.name, total: job.size) { |root| job.work(root) }
+    rescue => e
+      # the tree has the error - on to the next job
+    end
+  end
+end
+
+followers = jobs.map do |job|
+  line = root.mount(job.name, cancelable: true).ractor_line
+  ractor = idle.receive
+  ractor << [job, line.port]
+  Thread.new { line.follow(ractor) }
+end
+followers.each(&:join)
+```
+
+**In the Ractor**, `TaskProgress.report_to(port, name, interval: 0.1, **attributes) { |root| }` wraps one job. It makes a root, runs the block as its work (see [`run`](#finishing)) and returns the block's value. Batches go out squashed, every `interval` seconds at most. An exception fails the root, goes up as the mount's error, and is raised on, so it is for your loop to decide whether to take the next job. A canceled job returns `nil`. It leaves nothing behind, so one Ractor can do any number of jobs.
+
+Enter `report_to` right after taking a job. What goes wrong before that, nobody reports: if the Ractor dies there, the mount stays open, unless `follow` was given the Ractor.
+
+**Outside**, a line is for one job:
+
+| | |
+|---|---|
+| `port` | The `Ractor::Port` to hand over with the job. |
+| `follow` | Mounts what comes in until the Ractor is through with the job. Returns the mount's task. |
+| `follow(ractor)` | The same, and fails the mount when that Ractor goes away halfway. |
+
+- `follow` blocks, so each mount followed takes a thread while it waits. Follow a line in the Ractor that made it - any thread of it will do.
+- When the jobs go into a queue all Ractors take from, you may not know which one took a job. `follow` without a Ractor does for that, as long as the Ractors stay alive: should one crash outside of `report_to`, `follow` waits on. So it does for a job nobody ever takes.
+- A job that ends without finishing its root - a `break` or a `throw` out of the block - fails the mount.
+- Canceling the mount asks the Ractor to cancel its root. Canceled while the job is still in the queue, the request is kept until a Ractor takes the job, which then stops at its first steps. Keep following: `follow` returns once the Ractor is through. Tasks inside the Ractor's tree can be canceled on their own too, see [Canceling from outside](#canceling-from-outside).
+- Interrupted, `follow` cancels the mount and raises on; any other error raised into it fails the mount. Either way nobody listens to the Ractor any more, so its job is called off as it next reports, and does not begin if it was still in the queue.
+
+To do it by hand, give a root in the Ractor a `RactorOutput` and feed the mount what arrives. It takes a `Ractor::Port` or anything else with a `<<`, and sends every single batch, so buffer it. Cancels do not reach the Ractor this way, and nobody notices it going away:
+
+```ruby
 Ractor.new(port) do |port|
-  root = TaskProgress.new("worker", outputs: [TaskProgress::RactorOutput.new(port)])
-  ...
+  output = TaskProgress::BufferedOutput.new(TaskProgress::RactorOutput.new(port), interval: 0.1)
+  TaskProgress.new("worker", outputs: [output]).run { |root| ... }
+ensure
+  output.close
 end
 mount << port.receive
 ```
 
-Ractors need Ruby 4.0. On 3.4 they corrupt the VM - a `super` into a C constructor while Ractors run brings the process down, sometimes minutes later - so `RactorOutput` refuses to start there. Everything else runs on 3.4.
+Ractors need Ruby 4.0. On 3.4 they corrupt the VM - a `super` into a C constructor while Ractors run brings the process down, sometimes minutes later - so `ractor_line`, `report_to` and `RactorOutput` refuse to start there. Everything else runs on 3.4.
 
-A Ractor may be the first to touch a class - `RactorOutput`, `Log`, `State` - and so load it: on 4.0 a `require` from a Ractor other than the main one is handed to the main Ractor, which loads the file while the Ractor waits. The main Ractor can be blocked on `port.receive` and it still works. To keep loading out of the Ractors altogether, call `TaskProgress.eager_load!` before starting them.
+A Ractor may be the first to touch a class - `RactorOutput`, `Log`, `State` - and so load it: on 4.0 a `require` from a Ractor other than the main one is handed to the main Ractor, which loads the file while the Ractor waits. The main Ractor can be blocked in `follow` and it still works. To keep loading out of the Ractors altogether, call `TaskProgress.eager_load!` before starting them.
 
 ## Handing work off
 
@@ -498,7 +544,7 @@ root.request_cancel(path, "From the browser")
 | `:moot` | There is nothing left to cancel: no such task, or it has already ended, or the child it ran in has exited. |
 | `:refused` | It is not `cancelable`. |
 
-It decides in one transaction against the tree as it stands, so it cannot race the task finishing: the outcome is canceled or moot, never both. A request that comes too late is moot, not an error - by the time it arrives the task may well have finished and its process exited. A request for a task under a mount goes down that mount's control pipe, and on through nested mounts, each hop taking off its own prefix; the child decides in turn. When the parent asks for a child's root, the mount was ended there, so the child cancels its root whether it is cancelable or not.
+It decides in one transaction against the tree as it stands, so it cannot race the task finishing: the outcome is canceled or moot, never both. A request that comes too late is moot, not an error - by the time it arrives the task may well have finished and its process exited. A request for a task under a mount goes down that mount's control pipe - or its Ractor's line - and on through nested mounts, each hop taking off its own prefix; the child decides in turn. When the parent asks for a child's root, the mount was ended there, so the child cancels its root whether it is cancelable or not.
 
 `accept_cancel_requests(io)` reads requests off any IO, one JSON line each (`{"cancel": [ids], "reason": "..."}`), on a thread of its own. `cli` uses it for the control pipe.
 
@@ -898,7 +944,7 @@ The gem's own suite also drives the bench in a headless Chrome, through [Ferrum]
 | Transactions | Each step hands over to the next in one batch, so no frame shows two running, or none. |
 | Squashed relay | A tree relayed through `BufferedOutput` and `PublishingOutput` into a mount, as a job publishing to Sossego would. |
 | Gap, stale, recover | A mount loses a batch, goes stale, and recovers from a fresh squash. |
-| Ractors | Four Ractors, each mounted here. Ruby 4.0. |
+| Ractors | Four Ractors share eight jobs, each mounted here. A job, or the first step of it, can be canceled - its Ractor moves on. Ruby 4.0 and up. |
 | Handed off, lost, retried | A job handed off to a worker process through Redis - or a thread, without one - and mounted from the stream. Halfway the worker is killed: the tree goes stale, then fails; a retry adopts it as attempt 2 and finishes. |
 
 Both renderers follow the same job side by side, over a stream of their own each, with a stream inspector counting frames, ops, resets, gaps, duplicates, reconnects, batches and renders a second. You can cancel a job or any cancelable task, cut the stream every N frames to watch it resume, have the Stimulus pane long-poll instead of streaming, or join a running job late. "Run work in this browser" grafts pretend file hashing under the job's root in both panes: the job stays below 100% until it is through, however soon the server finishes. The page and its scripts are served by Assiette, a development dependency only.

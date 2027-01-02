@@ -39,7 +39,7 @@ class TaskProgress
     # @rbs @controlled: bool
     # @rbs @own: bool
     # @rbs @following: bool
-    # @rbs @forward: (^(String) -> void)?
+    # @rbs @forward: (^(String) -> (:forwarded | :moot))?
     # @rbs @reader: StreamReader?
     # @rbs @follower: Thread?
     # @rbs @stopping: bool
@@ -174,6 +174,20 @@ class TaskProgress
       end
     end
 
+    # A line to the Ractor that works on this, for it to report on and take cancel requests from -
+    # see RactorLine. Ruby 4.0 and up only
+    #: () -> RactorLine
+    def ractor_line = RactorLine.new(self)
+
+    # Cancel requests go to the block from now on, each a line of JSON - see RactorLine. It returns
+    # what became of the request, as #request_cancel does
+    #: () { (String) -> (:forwarded | :moot) } -> void
+    def forward_cancels(&forward) # :nodoc:
+      @forward = forward
+      @controlled = true
+      arm_cancel
+    end
+
     # Cancel requests go down `io` from now on - see Pipes
     #: (IO) -> void
     def take_control(io) # :nodoc:
@@ -213,10 +227,11 @@ class TaskProgress
     #: (untyped, String, ?poll: Integer | Float, ?give_up_after: Integer | Float, ?watch: bool) -> self
     def follow_stream(stream, key, poll: 1, give_up_after: 60, watch: true)
       @following = true
-      @controlled = true
       @reader = StreamReader.new(stream, key)
-      @forward = ->(line) { stream.append(StreamOutput.control_key(key), line) }
-      arm_cancel
+      forward_cancels do |line|
+        stream.append(StreamOutput.control_key(key), line)
+        :forwarded
+      end
       catch_up
       # Read once, a tree that is under way with nobody beating for it can only be a lost one
       mark_stale if !watch && @log.snapshot[@path]&.status == :active && !@reader&.alive?
@@ -255,10 +270,8 @@ class TaskProgress
     def request_cancel(path, reason = nil) # :nodoc:
       # Over a stream, a request names the run it is for, so it cannot reach another one by mistake
       line = JSON.generate({cancel: path, reason:, run: (@source if @following)}.compact) + "\n"
-      if (forward = @forward)
-        forward.call(line)
-        return :forwarded
-      end
+      forward = @forward
+      return forward.call(line) if forward
       @control_lock.synchronize do
         control = @control
         return :moot if control.nil? || control.closed?
