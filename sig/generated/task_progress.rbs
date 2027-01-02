@@ -439,7 +439,7 @@ class TaskProgress
   # : (String?) -> self
   def note: (String?) -> self
 
-  # Changes what it counts to
+  # Changes what it counts to. With a total it is no longer indeterminate
   # : (Integer?) -> void
   def total=: (Integer?) -> void
 

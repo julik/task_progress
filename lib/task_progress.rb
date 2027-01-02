@@ -804,7 +804,7 @@ class TaskProgress
       task = subtask(name, total:, indeterminate: total.nil?)
     else
       task = self
-      meta(total:, indeterminate: false) if total && self.total.nil?
+      self.total = total if total && self.total.nil?
     end
     # Advancing costs a transaction, so it goes in steps of a thousandth of the total - what a
     # bar can show anyway - and a loop over cheap items is not held up by its own progress. Each
@@ -841,10 +841,10 @@ class TaskProgress
     self
   end
 
-  # Changes what it counts to
+  # Changes what it counts to. With a total it is no longer indeterminate
   #: (Integer?) -> void
   def total=(total)
-    meta(total:)
+    total ? meta(total:, indeterminate: false) : meta(total:)
   end
 
   # Renames it

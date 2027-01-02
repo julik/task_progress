@@ -198,3 +198,12 @@ test("followLocal draws tasks from this browser on their own, and cancels them h
   uploads.root.subtask("c.bin")
   assert.equal(drawn.length, count, "closed, it stops drawing")
 })
+
+test("a total makes an indeterminate task counted", () => {
+  const work = new LocalTasks("Uploads")
+  const file = work.root.subtask("a.bin", { indeterminate: true })
+  file.setTotal(4)
+  file.advance(1)
+  assert.equal(file.node.indeterminate, false)
+  assert.equal(rowView(work.tree, file.node).measure, "1 / 4")
+})

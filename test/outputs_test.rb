@@ -135,6 +135,29 @@ class OutputsTest < Minitest::Test
     buffered.close
   end
 
+  def test_closing_a_buffered_output_does_not_wait_out_the_interval
+    received = Queue.new
+    buffered = TaskProgress::BufferedOutput.new(->(batch, _) { received << batch }, interval: 30)
+    root = TaskProgress.new("demo", outputs: [buffered])
+    received.pop(timeout: 5)
+    root.done!
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    buffered.close
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+    assert_equal root.log.seq, received.pop(timeout: 0).seq
+  end
+
+  def test_new_batches_do_not_cut_the_interval_of_a_buffered_output_short
+    received = Queue.new
+    buffered = TaskProgress::BufferedOutput.new(->(batch, _) { received << batch }, interval: 30)
+    root = TaskProgress.new("demo", outputs: [buffered])
+    received.pop(timeout: 5)
+    5.times { root.note("n#{it}") }
+    assert_nil received.pop(timeout: 0.2)
+    buffered.close
+    assert_equal 1, received.size
+  end
+
   def test_terminal_draws_the_tree_and_redraws_in_place
     io = StringIO.new
     term = TaskProgress::TerminalOutput.new(io, interval: nil, clock: -> { 1_700_000_010.0 })

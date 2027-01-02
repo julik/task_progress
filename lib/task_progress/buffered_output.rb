@@ -10,6 +10,7 @@ class TaskProgress
     # @rbs @output: output
     # @rbs @interval: Integer | Float
     # @rbs @queue: Thread::Queue[Batch]
+    # @rbs @closing: Thread::Queue[untyped]
     # @rbs @log: Log?
     # @rbs @squasher: Squasher
     # @rbs @thread: Thread
@@ -20,6 +21,7 @@ class TaskProgress
       @output = output
       @interval = interval
       @queue = Thread::Queue.new
+      @closing = Thread::Queue.new
       @log = nil
       @squasher = Squasher.new
       @thread = Thread.new { run }
@@ -34,10 +36,11 @@ class TaskProgress
       nil
     end
 
-    # Delivers what is still queued, then stops
+    # Delivers what is still queued without waiting out the interval, then stops
     #: () -> void
     def close
       @queue.close
+      @closing.close
       @thread.join
     end
 
@@ -56,7 +59,9 @@ class TaskProgress
         rescue => e
           log.on_error.call(e, @output)
         end
-        sleep(@interval) unless @queue.closed?
+        # A sleep that `close` cuts short. Not a pop from @queue - every new batch would end that one.
+        # And unlike sleep, it will not take an ActiveSupport::Duration
+        @closing.pop(timeout: @interval.to_f)
       end
     end
   end

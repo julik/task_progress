@@ -12,6 +12,8 @@ class TaskProgress
 
     @queue: Thread::Queue[Batch]
 
+    @closing: Thread::Queue[untyped]
+
     @log: Log?
 
     @squasher: Squasher
@@ -26,7 +28,7 @@ class TaskProgress
     # : (Batch, Log) -> void
     def call: (Batch, Log) -> void
 
-    # Delivers what is still queued, then stops
+    # Delivers what is still queued without waiting out the interval, then stops
     # : () -> void
     def close: () -> void
 

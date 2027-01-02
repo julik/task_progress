@@ -151,7 +151,7 @@ class LocalTask {
 
   // For a total only learned once the work has started - the size of an upload, say
   setTotal(total) {
-    if (!this.finished) this.tasks.commit([[this.path, "meta", { total }]])
+    if (!this.finished) this.tasks.commit([[this.path, "meta", total == null ? { total } : { total, indeterminate: false }]])
     return this
   }
 

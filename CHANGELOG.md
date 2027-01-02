@@ -10,6 +10,8 @@ is nothing before it to be compatible with.
 - `run` starts a task's clock as its work begins, so a phase that says nothing until it ends is timed from its start, not its end.
 - Bars, `iterate`, `track_io` (with progressive_io), and a CLI that draws a tree on a terminal and an execution log on CI.
 - Outputs: a terminal, an execution log, NDJSON, buffered and squashed, a Ractor port, Turbo Streams, any lambda.
+- Closing a `BufferedOutput` delivers what is left at once, rather than wait out its interval first.
+- Setting a total on an indeterminate task, with `total=` or `setTotal` in the browser, makes it a counted one.
 - Mounts: subtrees fed from subprocesses (over a pipe, with cancels going the other way), Ractors (Ruby 4.0) and streams. `mount.pipes` hands you the pipes and the environment a child finds them by; starting the child - spawned, forked, however - stays yours. `Mount#spawn` is gone.
 - Ractors get what child processes have: `mount.ractor_line` mounts what a Ractor reports, passes cancels on to it and fails the mount when it goes away, and `TaskProgress.report_to(port)` wraps a job inside the Ractor. One Ractor can do many jobs, off a shared queue too.
 - `RactorOutput` takes anything with a `<<`, not just a `Ractor::Port`.

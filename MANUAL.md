@@ -75,7 +75,7 @@ With a block, `subtask` runs the block as the task's work and returns its value 
 | `advance(n = 1, message:)`, `tick(message:)` | Adds to the count. |
 | `note(message)` | The latest thing it says, shown on its row. |
 | `puts(message)` | A line printed above the tree, which stays. The tree does not keep it - see [Outputs](#outputs). |
-| `total=`, `name=` | |
+| `total=`, `name=` | Change them later. A task given a total is no longer `indeterminate`. |
 | `done!(message)`, `fail!(error, **extra)`, `cancel!(reason)` | See [Finishing](#finishing) and [Canceling](#canceling). |
 | `transaction { }` | Everything in the block lands as one batch, or none of it does. |
 
