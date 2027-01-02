@@ -170,6 +170,13 @@ root = TaskProgress.cli("Import")          # or not: then finished at exit
 - **Piped, or on a terminal with `CI` set**: `ExecutionLogOutput`.
 - **`quiet: true`**: nothing.
 
+It writes to `$stderr`, unless given another IO with `io:` - which is then the one that has to be a terminal for the tree to be redrawn. With a Mount's pipes or `quiet: true`, `io:` is not used.
+
+```ruby
+TaskProgress.cli("Import", io: $stdout) { |root| ... }
+TaskProgress.cli("Import", io: File.open("/dev/tty", "w")) { |root| ... }  # on the terminal, even with stderr redirected
+```
+
 ### Terminal
 
 Redraws the tree in place from a ticker thread of its own, ten times a second, so spinners turn while nothing reports. A finished subtree folds into its one line; under a finished node only what failed shows, so a failure leaves the way down to it. When the tree is taller than the screen, finished lines are left out first, then the ones not started. Counted tasks show their rate and time left. When the root finishes the tree is drawn one last time and left on screen, or erased with `erase: true`. Lines a task `puts` go above the tree and stay.
@@ -186,6 +193,7 @@ TaskProgress.cli("Convert", capture_output: true) { |root| ... }
 
 This replaces `$stderr` and `$stdout`, each only if it is a terminal, for as long as the tree is drawn, and prints every line written to them above the tree. It is off by default, as those two belong to the whole program. Where no tree is redrawn - piped, on CI, in a child of a Mount - it does nothing. Things to know:
 
+- The lines go to the `io:` the tree is drawn on. Should that be another terminal than the one `$stderr` and `$stdout` are on, they move over to it.
 - Only whole lines are printed. A prompt with no newline at its end stays out of sight until the tree is done.
 - It catches what goes through `$stderr` and `$stdout`. A C extension, a child process, the `STDERR` and `STDOUT` constants, and a `Logger` that was given one of those or was made before the tree, write past it. Redirect a child's output, and give a logger a file.
 - It is for the main Ractor: the others have a `$stderr` and `$stdout` of their own.
