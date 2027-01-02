@@ -8,6 +8,10 @@ require "task_progress"
 require_relative "demo_job"
 
 speed = ARGV.include?("--speed") ? Float(ARGV[ARGV.index("--speed") + 1]) : 1.0
-TaskProgress.cli("Import catalogue") do |root|
+TaskProgress.cli("Import catalogue", capture_output: true) do |root|
+  # Plays a library that complains on $stderr and knows nothing of the tree
+  library = Thread.new { 3.times { |i| sleep(0.7 / speed) && warn("exif: unknown tag in image #{i + 1}") } }
   DemoJob.run(root, fail: ARGV.include?("--fail"), speed:)
+ensure
+  library&.kill
 end

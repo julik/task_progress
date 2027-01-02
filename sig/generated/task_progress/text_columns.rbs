@@ -1,0 +1,22 @@
+# Generated from lib/task_progress/text_columns.rb with RBS::Inline
+
+class TaskProgress
+  # How many columns a text takes up on a terminal, which is not how many characters it has:
+  # Chinese, Japanese and Korean ones and most emoji take two, combining marks none. Where
+  # terminals disagree - over emoji joined into one, say - it goes by the larger number, so a
+  # line cut to fit never wraps
+  module TextColumns
+    WIDE: Regexp
+
+    # U+FE0F is left out: it asks for the emoji form of the character before it, which is a column wider
+    ZERO: Regexp
+
+    # The columns `text` takes up
+    # : (String) -> Integer
+    def self.count: (String) -> Integer
+
+    # `text` if it fits in `room` columns, or as much of it as does with an ellipsis at the end
+    # : (String, Integer) -> String
+    def self.fit: (String, Integer) -> String
+  end
+end

@@ -214,6 +214,41 @@ class OutputsTest < Minitest::Test
     term.lines(root.log.snapshot, width: 40).each { assert_operator it.length, :<, 40 }
   end
 
+  def test_terminal_shortens_a_long_name_before_it_drops_the_figures
+    term = TaskProgress::TerminalOutput.new(StringIO.new, interval: nil)
+    root = TaskProgress.new("x" * 80, total: 10)
+    root.tick(message: "row 1")
+    line = term.lines(root.log.snapshot, width: 80).first
+    assert_match(/\A⠋ x{20,}…  █+░+ 1\/10  /, line)
+    assert_operator line.length, :<, 80
+    assert_match(/\A⠋ x{9}…  █/, term.lines(root.log.snapshot, width: 30).first, "some of the name stays, however narrow")
+  end
+
+  def test_terminal_cuts_a_long_message_rather_than_the_name
+    term = TaskProgress::TerminalOutput.new(StringIO.new, interval: nil)
+    root = TaskProgress.new("Importing the rows", total: 10)
+    root.tick(message: "y" * 300)
+    assert_match(/\A⠋ Importing the rows  █+░+ 1\/10  .*y…\z/, term.lines(root.log.snapshot, width: 80).first)
+  end
+
+  def test_terminal_counts_wide_characters_as_two_columns
+    term = TaskProgress::TerminalOutput.new(StringIO.new, interval: nil)
+    root = TaskProgress.new("日本語の名前" * 6, total: 10)
+    root.tick
+    line = term.lines(root.log.snapshot, width: 80).first
+    assert_includes line, "1/10"
+    assert_operator line.each_char.sum { it.match?(/[\p{Han}\p{Hiragana}]/) ? 2 : 1 }, :<, 80
+  end
+
+  def test_terminal_keeps_a_task_to_one_row_whatever_it_says
+    term = TaskProgress::TerminalOutput.new(StringIO.new, interval: nil)
+    root = TaskProgress.new("two\nlines")
+    root.note("one\r\nmore")
+    assert_match(/\A⠋ two lines .*  one more\z/, term.lines(root.log.snapshot).first)
+    root.fail!("boom\n\n  at the disco\n")
+    assert_match(/\A✗ two lines .*  boom   at the disco\z/, term.lines(root.log.snapshot).first)
+  end
+
   def test_terminal_leaves_the_last_frame_or_erases_it
     io = StringIO.new
     root = TaskProgress.new("R", outputs: [TaskProgress::TerminalOutput.new(io, interval: nil)])

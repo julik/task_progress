@@ -1,0 +1,69 @@
+# Generated from lib/task_progress/captured_io.rb with RBS::Inline
+
+class TaskProgress
+  # Stands in for `$stderr` or `$stdout` while a TerminalOutput draws on the same terminal, and
+  # has it print what gets written above the tree instead of through it - see
+  # `capture_output:` of TaskProgress.cli. Only whole lines go out; an unfinished one waits for
+  # its newline, or for the release. Everything but writing goes to the IO it stands in for
+  class CapturedIO < SimpleDelegator
+    @released: bool
+
+    @unfinished: String
+
+    @terminal: TerminalOutput
+
+    # Puts one in place of each of `$stderr` and `$stdout` that is a terminal. Returns what puts
+    # the originals back
+    # : (TerminalOutput) -> ^() -> void
+    def self.stand_in: (TerminalOutput) -> ^() -> void
+
+    # For `io`, printing through `terminal`
+    # : (untyped, TerminalOutput) -> void
+    def initialize: (untyped, TerminalOutput) -> void
+
+    # Prints the lines that are complete, and returns the number of bytes as IO#write does
+    # : (*_ToS) -> Integer
+    def write: (*_ToS) -> Integer
+
+    # As IO#syswrite, by way of #write
+    # : (_ToS) -> Integer
+    def syswrite: (_ToS) -> Integer
+
+    # As IO#write_nonblock, by way of #write
+    # : (_ToS, **untyped) -> Integer
+    def write_nonblock: (_ToS, **untyped) -> Integer
+
+    # As IO#<<, by way of #write
+    # : (_ToS) -> self
+    def <<: (_ToS) -> self
+
+    # As IO#puts, by way of #write
+    # : (*untyped) -> nil
+    def puts: (*untyped) -> nil
+
+    # As IO#print, by way of #write
+    # : (*untyped) -> nil
+    def print: (*untyped) -> nil
+
+    # As IO#printf, by way of #write
+    # : (String, *untyped) -> nil
+    def printf: (String, *untyped) -> nil
+
+    # As IO#putc, by way of #write
+    # : (untyped) -> untyped
+    def putc: (untyped) -> untyped
+
+    # Writes straight to the IO from now on, starting with the line left unfinished - for whoever
+    # still holds on to this one after it was taken out
+    # : () -> void
+    def release: () -> void
+
+    private
+
+    # : () { (StringIO) -> void } -> nil
+    def formatted: () { (StringIO) -> void } -> nil
+
+    # : (String) -> Array[String]
+    def complete: (String) -> Array[String]
+  end
+end

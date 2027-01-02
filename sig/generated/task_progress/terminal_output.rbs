@@ -13,6 +13,8 @@ class TaskProgress
 
     BAR: Integer
 
+    SHORTEST_NAME: Integer
+
     DEFAULT_SIZE: [ Integer, Integer ]
 
     @dirty: bool
@@ -49,6 +51,11 @@ class TaskProgress
     # : () -> void
     def close: () -> void
 
+    # Prints the lines the block returns above the tree, where they stay. The block runs under the
+    # lock this draws with - see CapturedIO
+    # : () { () -> Array[String] } -> void
+    def print_lines: () { () -> Array[String] } -> void
+
     # The lines for a snapshot, without the terminal control around them
     # : (State, ?width: Integer, ?height: Integer) -> Array[String]
     def lines: (State, ?width: Integer, ?height: Integer) -> Array[String]
@@ -83,6 +90,10 @@ class TaskProgress
 
     # : (State, path?, Node | Fold | Integer, Integer) -> String
     def line: (State, path?, Node | Fold | Integer, Integer) -> String
+
+    # A newline would make it two rows, and `up` counts on one
+    # : (String?) -> String
+    def one_line: (String?) -> String
 
     # : (Node) -> String
     def icon: (Node) -> String
