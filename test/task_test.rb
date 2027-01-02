@@ -257,6 +257,17 @@ class TaskTest < Minitest::Test
     assert root.complete?
   end
 
+  def test_a_total_makes_an_indeterminate_task_counted
+    root = TaskProgress.new("R")
+    rows = root.subtask("Rows", indeterminate: true)
+    rows.total = nil
+    assert rows.node.indeterminate
+    rows.total = 5
+    2.times { rows.tick }
+    refute rows.node.indeterminate
+    assert_equal 40, rows.percent
+  end
+
   def test_the_block_form_finishes_or_fails_the_task
     root = TaskProgress.new("Root")
     assert_equal :ok, root.subtask("Fine") { |t| t.update(50) && :ok }
